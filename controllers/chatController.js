@@ -1,0 +1,90 @@
+const { Op } = require('sequelize');
+const { Message, User, School } = require('../models');
+const { httpError } = require('../utils/http');
+const { emitMessage } = require('../socket');
+
+const SENDER = { model: User, as: 'sender', attributes: ['id', 'fullName', 'role'] };
+
+// Xodim qaysi o'quvchilar bilan yozisha oladi
+const studentScope = (req) => ({ role: 'student', ...(req.user.role === 'coordinator' && { schoolId: req.user.schoolId }) });
+
+const findStudent = async (req, id) => {
+  const student = await User.findOne({ where: { id, ...studentScope(req) }, include: { model: School, attributes: ['id', 'number', 'name'] } });
+  if (!student) throw httpError(404, 'O‘quvchi topilmadi');
+  return student;
+};
+
+// GET /api/chat/threads — xodim uchun suhbatlar ro'yxati
+exports.threads = async (req, res) => {
+  const messages = await Message.findAll({
+    include: [{
+      model: User, as: 'student', attributes: ['id', 'fullName', 'grade', 'schoolId'], where: studentScope(req),
+      include: { model: School, attributes: ['id', 'number', 'name'] },
+    }],
+    order: [['createdAt', 'DESC']],
+    limit: 5000,
+  });
+  const threads = new Map();
+  for (const m of messages) {
+    if (!threads.has(m.studentId)) threads.set(m.studentId, { student: m.student, last: m, unread: 0 });
+    if (m.senderId === m.studentId && !m.isRead) threads.get(m.studentId).unread += 1;
+  }
+  res.json([...threads.values()].map((t) => ({ student: t.student, unread: t.unread, lastMessage: { text: t.last.text, createdAt: t.last.createdAt, senderId: t.last.senderId } })));
+};
+
+// GET /api/chat/messages/:studentId — xodim suhbatni ochadi
+exports.messages = async (req, res) => {
+  const student = await findStudent(req, req.params.studentId);
+  await Message.update({ isRead: true }, { where: { studentId: student.id, senderId: student.id, isRead: false } });
+  const messages = await Message.findAll({ where: { studentId: student.id }, include: SENDER, order: [['createdAt', 'ASC']] });
+  res.json({ student, messages });
+};
+
+// GET /api/chat/my — o'quvchi o'z maktab supporti bilan suhbati
+exports.my = async (req, res) => {
+  const id = req.user.id;
+  await Message.update({ isRead: true }, { where: { studentId: id, senderId: { [Op.ne]: id }, isRead: false } });
+  const [messages, supports] = await Promise.all([
+    Message.findAll({ where: { studentId: id }, include: SENDER, order: [['createdAt', 'ASC']] }),
+    User.findAll({ where: { schoolId: req.user.schoolId, role: 'coordinator', status: 'active' }, attributes: ['id', 'fullName', 'position'] }),
+  ]);
+  res.json({ messages, supports });
+};
+
+// POST /api/chat/send { text, studentId? }
+exports.send = async (req, res) => {
+  const text = String(req.body.text || '').trim();
+  if (!text) throw httpError(400, 'Xabar bo‘sh');
+  if (text.length > 4000) throw httpError(400, 'Xabar juda uzun');
+
+  let student = req.user;
+  if (req.user.role !== 'student') student = await findStudent(req, req.body.studentId);
+
+  const msg = await Message.create({ studentId: student.id, senderId: req.user.id, text });
+  const full = await Message.findByPk(msg.id, { include: SENDER });
+  emitMessage(full.toJSON(), student.schoolId);
+  res.status(201).json(full);
+};
+
+// PUT /api/chat/read/:studentId? — ochiq suhbatdagi xabarlarni o'qilgan deb belgilash
+exports.read = async (req, res) => {
+  if (req.user.role === 'student') {
+    await Message.update({ isRead: true }, { where: { studentId: req.user.id, senderId: { [Op.ne]: req.user.id }, isRead: false } });
+  } else {
+    const student = await findStudent(req, req.params.studentId);
+    await Message.update({ isRead: true }, { where: { studentId: student.id, senderId: student.id, isRead: false } });
+  }
+  res.json({ ok: true });
+};
+
+// GET /api/chat/unread — o'qilmagan xabarlar soni
+exports.unread = async (req, res) => {
+  if (req.user.role === 'student') {
+    return res.json({ count: await Message.count({ where: { studentId: req.user.id, senderId: { [Op.ne]: req.user.id }, isRead: false } }) });
+  }
+  const count = await Message.count({
+    where: { isRead: false, senderId: { [Op.col]: 'Message.studentId' } },
+    include: { model: User, as: 'student', attributes: [], where: studentScope(req) },
+  });
+  res.json({ count });
+};
