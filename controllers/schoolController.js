@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { School, User, Project, Enrollment, Submission, ClubMeeting } = require('../models');
+const { School, User, Project, Enrollment, Submission, ClubMeeting, MonthlyReport, Event } = require('../models');
 const { httpError } = require('../utils/http');
 const audit = require('../utils/audit');
 const pick = require('../utils/pick');
@@ -105,6 +105,7 @@ exports.remove = async (req, res) => {
   await Promise.all([
     User.update({ schoolId: null }, { where: { schoolId: id } }).catch(() => {}),
     Project.update({ schoolId: null }, { where: { schoolId: id } }).catch(() => {}),
+    Event.update({ schoolId: null }, { where: { schoolId: id } }).catch(() => {}),
     ClubMeeting.destroy({ where: { schoolId: id } }).catch(() => {}),
     MonthlyReport.destroy({ where: { schoolId: id } }).catch(() => {}),
   ]);

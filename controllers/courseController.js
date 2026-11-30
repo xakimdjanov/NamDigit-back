@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Course, Program, User, Module, Lesson, Assignment, Enrollment, Submission, School } = require('../models');
+const { Course, Program, User, Module, Lesson, Assignment, Enrollment, Submission, School, CourseMentor, LessonProgress } = require('../models');
 const { httpError } = require('../utils/http');
 const access = require('../utils/access');
 const notify = require('../utils/notify');
@@ -133,7 +133,6 @@ exports.remove = async (req, res) => {
     const lessons = await Lesson.findAll({ where: { moduleId: mIds }, attributes: ['id'] });
     if (lessons.length) {
       const lIds = lessons.map((l) => l.id);
-      const { LessonProgress } = require('../models');
       await LessonProgress.destroy({ where: { lessonId: lIds } }).catch(() => {});
       await Lesson.destroy({ where: { id: lIds } }).catch(() => {});
     }

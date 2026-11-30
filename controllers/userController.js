@@ -1,6 +1,10 @@
 const crypto = require('crypto');
 const { Op } = require('sequelize');
-const { User, School, Program, LoginHistory, Enrollment, Submission, Project, AuditLog } = require('../models');
+const {
+  User, School, Program, LoginHistory, Enrollment, Submission, Project, AuditLog,
+  CourseMentor, LessonProgress, EventRegistration, Attendance, Message, Notification,
+  Otp, TelegramSession, RefreshToken, MonthlyReport, Event,
+} = require('../models');
 const { httpError, normEmail, normPhone } = require('../utils/http');
 const { pageParams, pageResult, sortParam } = require('../utils/paginate');
 const { revokeAll } = require('../utils/token');

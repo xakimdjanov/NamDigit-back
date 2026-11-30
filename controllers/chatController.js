@@ -14,24 +14,40 @@ const findStudent = async (req, id) => {
   return student;
 };
 
-// GET /api/chat/threads — xodim uchun suhbatlar ro'yxati
+// GET /api/chat/threads — xodim uchun suhbatlar ro'yxati (faol suhbatlar + barcha o'quvchilar)
 exports.threads = async (req, res) => {
-  const messages = await Message.findAll({
-    include: [{
-      model: User, as: 'student', attributes: ['id', 'fullName', 'grade', 'schoolId'], where: studentScope(req),
+  const [messages, allStudents] = await Promise.all([
+    Message.findAll({
+      include: [{
+        model: User, as: 'student', attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'], where: studentScope(req),
+        include: { model: School, attributes: ['id', 'number', 'name'] },
+      }],
+      order: [['createdAt', 'DESC']],
+      limit: 5000,
+    }),
+    User.findAll({
+      where: studentScope(req),
+      attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'],
       include: { model: School, attributes: ['id', 'number', 'name'] },
-    }],
-    order: [['createdAt', 'DESC']],
-    limit: 5000,
-  });
-  const threads = new Map();
+      order: [['fullName', 'ASC']],
+      limit: 200,
+    }),
+  ]);
+
+  const threadMap = new Map();
   for (const m of messages) {
-    if (!threads.has(m.studentId)) threads.set(m.studentId, { student: m.student, last: m, unread: 0 });
-    if (m.senderId === m.studentId && !m.isRead) threads.get(m.studentId).unread += 1;
+    if (!threadMap.has(m.studentId)) {
+      threadMap.set(m.studentId, { student: m.student, last: m, unread: 0 });
+    }
+    if (m.senderId === m.studentId && !m.isRead) {
+      threadMap.get(m.studentId).unread += 1;
+    }
   }
-  res.json([...threads.values()].map((t) => ({
+
+  const activeThreads = [...threadMap.values()].map((t) => ({
     student: t.student,
     unread: t.unread,
+    hasHistory: true,
     lastMessage: {
       text: t.last.text || (t.last.fileKind === 'image' ? '📷 Rasm' : t.last.fileUrl ? '📎 Fayl' : ''),
       createdAt: t.last.createdAt,
@@ -40,7 +56,40 @@ exports.threads = async (req, res) => {
       fileKind: t.last.fileKind,
       fileName: t.last.fileName,
     },
-  })));
+  }));
+
+  const otherStudents = allStudents
+    .filter((s) => !threadMap.has(s.id))
+    .map((s) => ({
+      student: s,
+      unread: 0,
+      hasHistory: false,
+      lastMessage: null,
+    }));
+
+  res.json([...activeThreads, ...otherStudents]);
+};
+
+// GET /api/chat/students?q= — o'quvchilarni qidirish
+exports.students = async (req, res) => {
+  const where = { ...studentScope(req) };
+  if (req.query.q) {
+    const q = req.query.q.trim();
+    where[Op.or] = [
+      { firstName: { [Op.iLike]: `%${q}%` } },
+      { lastName: { [Op.iLike]: `%${q}%` } },
+      { email: { [Op.iLike]: `%${q}%` } },
+      { phone: { [Op.iLike]: `%${q}%` } },
+    ];
+  }
+  const students = await User.findAll({
+    where,
+    attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'],
+    include: { model: School, attributes: ['id', 'number', 'name'] },
+    order: [['fullName', 'ASC']],
+    limit: 50,
+  });
+  res.json(students);
 };
 
 // GET /api/chat/messages/:studentId — xodim suhbatni ochadi
