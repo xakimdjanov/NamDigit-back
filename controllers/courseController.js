@@ -112,10 +112,36 @@ exports.update = async (req, res) => {
 exports.remove = async (req, res) => {
   const course = await Course.findByPk(req.params.id);
   if (!course) throw httpError(404, 'Kurs topilmadi');
-  const enrolled = await Enrollment.count({ where: { courseId: course.id } });
-  if (enrolled) throw httpError(400, 'Kursga o‘quvchilar yozilgan. Tarixni saqlash uchun o‘chirish o‘rniga «Arxivlangan» holatiga o‘tkazing');
+  const id = course.id;
+
+  // Kursga o'quvchilar yozilgan bo'lsa ham butunlay tozalab o'chirish
+  await Promise.all([
+    Enrollment.destroy({ where: { courseId: id } }).catch(() => {}),
+    CourseMentor.destroy({ where: { courseId: id } }).catch(() => {}),
+  ]);
+
+  const assignments = await Assignment.findAll({ where: { courseId: id }, attributes: ['id'] });
+  if (assignments.length) {
+    const aIds = assignments.map((a) => a.id);
+    await Submission.destroy({ where: { assignmentId: aIds } }).catch(() => {});
+    await Assignment.destroy({ where: { id: aIds } }).catch(() => {});
+  }
+
+  const modules = await Module.findAll({ where: { courseId: id }, attributes: ['id'] });
+  if (modules.length) {
+    const mIds = modules.map((m) => m.id);
+    const lessons = await Lesson.findAll({ where: { moduleId: mIds }, attributes: ['id'] });
+    if (lessons.length) {
+      const lIds = lessons.map((l) => l.id);
+      const { LessonProgress } = require('../models');
+      await LessonProgress.destroy({ where: { lessonId: lIds } }).catch(() => {});
+      await Lesson.destroy({ where: { id: lIds } }).catch(() => {});
+    }
+    await Module.destroy({ where: { id: mIds } }).catch(() => {});
+  }
+
   await course.destroy();
-  audit(req, 'delete', 'Course', course.id, { title: course.title });
+  audit(req, 'delete', 'Course', id, { title: course.title });
   res.json({ message: 'O‘chirildi' });
 };
 

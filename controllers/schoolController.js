@@ -99,10 +99,18 @@ exports.update = async (req, res) => {
 exports.remove = async (req, res) => {
   const school = await School.findByPk(req.params.id);
   if (!school) throw httpError(404, 'Maktab topilmadi');
-  const users = await User.count({ where: { schoolId: school.id } });
-  if (users) throw httpError(400, `Maktabda ${users} ta foydalanuvchi bor. O‘chirish o‘rniga faolsizlantiring`);
+  const id = school.id;
+
+  // Maktabga bog'liq foydalanuvchilar va ma'lumotlarni tozalash (user bor-yo'qligidan qat'i nazar o'chirish)
+  await Promise.all([
+    User.update({ schoolId: null }, { where: { schoolId: id } }).catch(() => {}),
+    Project.update({ schoolId: null }, { where: { schoolId: id } }).catch(() => {}),
+    ClubMeeting.destroy({ where: { schoolId: id } }).catch(() => {}),
+    MonthlyReport.destroy({ where: { schoolId: id } }).catch(() => {}),
+  ]);
+
   await school.destroy();
-  audit(req, 'delete', 'School', school.id, { number: school.number });
+  audit(req, 'delete', 'School', id, { number: school.number });
   res.json({ message: 'O‘chirildi' });
 };
 

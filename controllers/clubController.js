@@ -97,3 +97,12 @@ exports.submitReport = async (req, res) => {
   await notify(admins.map((a) => a.id), { type: 'report', title: 'Yangi oylik hisobot', body: month, link: '/monthly-reports', telegram: false });
   res.status(201).json(report);
 };
+
+exports.removeReport = async (req, res) => {
+  const r = await MonthlyReport.findByPk(req.params.id);
+  if (!r) throw httpError(404, 'Hisobot topilmadi');
+  if (req.user.role === 'coordinator' && r.schoolId !== req.user.schoolId) throw httpError(403, 'Ruxsat yo‘q');
+  await r.destroy();
+  audit(req, 'delete', 'MonthlyReport', r.id);
+  res.json({ message: 'O‘chirildi' });
+};

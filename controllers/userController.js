@@ -89,8 +89,38 @@ exports.remove = async (req, res) => {
   if (Number(req.params.id) === req.user.id) throw httpError(400, 'O‘zingizni o‘chira olmaysiz');
   const user = await User.findByPk(req.params.id);
   if (!user) throw httpError(404, 'Foydalanuvchi topilmadi');
+  const id = user.id;
+
+  const {
+    CourseMentor, Enrollment, Submission, LessonProgress,
+    EventRegistration, Attendance, Message, Notification,
+    LoginHistory, Otp, TelegramSession, RefreshToken,
+    Project, MonthlyReport, Event, AuditLog
+  } = require('../models');
+
+  // Bog'liq barcha ma'lumotlarni tozalab, foydalanuvchini muammosiz o'chirish
+  await Promise.all([
+    CourseMentor.destroy({ where: { userId: id } }).catch(() => {}),
+    Enrollment.destroy({ where: { userId: id } }).catch(() => {}),
+    Submission.destroy({ where: { userId: id } }).catch(() => {}),
+    Submission.update({ reviewerId: null }, { where: { reviewerId: id } }).catch(() => {}),
+    LessonProgress.destroy({ where: { userId: id } }).catch(() => {}),
+    EventRegistration.destroy({ where: { userId: id } }).catch(() => {}),
+    Attendance.destroy({ where: { userId: id } }).catch(() => {}),
+    Message.destroy({ where: { [Op.or]: [{ studentId: id }, { senderId: id }] } }).catch(() => {}),
+    Notification.destroy({ where: { userId: id } }).catch(() => {}),
+    LoginHistory.destroy({ where: { userId: id } }).catch(() => {}),
+    Otp.destroy({ where: { userId: id } }).catch(() => {}),
+    TelegramSession.destroy({ where: { userId: id } }).catch(() => {}),
+    RefreshToken.destroy({ where: { userId: id } }).catch(() => {}),
+    Project.destroy({ where: { ownerId: id } }).catch(() => {}),
+    MonthlyReport.update({ submittedById: null }, { where: { submittedById: id } }).catch(() => {}),
+    Event.update({ createdById: null }, { where: { createdById: id } }).catch(() => {}),
+    AuditLog.update({ userId: null }, { where: { userId: id } }).catch(() => {}),
+  ]);
+
   await user.destroy();
-  audit(req, 'delete', 'User', user.id, { name: user.fullName, role: user.role });
+  audit(req, 'delete', 'User', id, { name: user.fullName, role: user.role });
   res.json({ message: 'O‘chirildi' });
 };
 

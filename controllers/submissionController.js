@@ -78,3 +78,18 @@ exports.review = async (req, res) => {
   }
   res.json(sub);
 };
+
+exports.remove = async (req, res) => {
+  const sub = await Submission.findByPk(req.params.id, {
+    include: [{ model: User, attributes: ['id', 'schoolId'] }, { model: Assignment, attributes: ['id', 'courseId'] }],
+  });
+  if (!sub) throw httpError(404, 'Javob topilmadi');
+  const u = req.user;
+  const allowed = u.role === 'superadmin'
+    || (u.role === 'coordinator' && sub.User?.schoolId === u.schoolId)
+    || (u.role === 'mentor' && (await access.canManageCourse(u, sub.Assignment?.courseId)));
+  if (!allowed) throw httpError(403, 'Ruxsat yo‘q');
+  await sub.destroy();
+  audit(req, 'delete', 'Submission', sub.id);
+  res.json({ message: 'O‘chirildi' });
+};

@@ -6,5 +6,6 @@ router.use(protect);
 router.get('/my', allow('student'), c.my);
 router.get('/', allow('superadmin', 'mentor', 'coordinator'), c.list);
 router.put('/:id/review', allow('superadmin', 'mentor', 'coordinator'), c.review);
+router.delete('/:id', allow('superadmin', 'mentor', 'coordinator'), c.remove);
 
 module.exports = router;
