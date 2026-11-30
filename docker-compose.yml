@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: edumind_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${DB_NAME:-edumind}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-edumind_db_secret_2026}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-edumind}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: edumind_backend
+    restart: always
+    environment:
+      NODE_ENV: production
+      PORT: 5050
+      DB_HOST: ${DB_HOST:-postgres}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-edumind}
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-edumind_db_secret_2026}
+      DB_ALTER: ${DB_ALTER:-true}
+      UPLOAD_DIR: /app/uploads
+      JWT_SECRET: ${JWT_SECRET:-edumind_production_secret_jwt_key_2026_namangan}
+      JWT_EXPIRES: ${JWT_EXPIRES:-15m}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      BREVO_SENDER_EMAIL: ${BREVO_SENDER_EMAIL:-info@edumind.uz}
+      BREVO_SENDER_NAME: ${BREVO_SENDER_NAME:-Namangan Digital Generation}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@edumind.uz}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-admin12345}
+      SITE_URL: ${SITE_URL:-http://localhost:5173}
+      ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
+      CLIENT_URLS: ${CLIENT_URLS:-http://localhost:5173,http://localhost:5174}
+    volumes:
+      - uploads_data:/app/uploads
+    ports:
+      - "5050:5050"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    driver: local
+  uploads_data:
+    driver: local
