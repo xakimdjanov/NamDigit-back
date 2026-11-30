@@ -78,7 +78,17 @@ exports.manageList = async (req, res) => {
 };
 
 exports.create = async (req, res) => {
-  const course = await Course.create(pick(req.body, FIELDS));
+  const data = pick(req.body, FIELDS);
+  const title = String(data.title || '').trim();
+  if (!title) throw httpError(400, 'Kurs nomi kiritilishi shart');
+  data.title = title;
+
+  if (!data.programId) {
+    const firstProgram = await Program.findOne({ order: [['order', 'ASC']] });
+    if (firstProgram) data.programId = firstProgram.id;
+  }
+
+  const course = await Course.create(data);
   audit(req, 'create', 'Course', course.id, { title: course.title });
   res.status(201).json(course);
 };
@@ -87,6 +97,11 @@ exports.update = async (req, res) => {
   const course = await Course.findByPk(req.params.id);
   if (!course) throw httpError(404, 'Kurs topilmadi');
   const data = pick(req.body, FIELDS);
+  if (data.title !== undefined) {
+    const title = String(data.title || '').trim();
+    if (!title) throw httpError(400, 'Kurs nomi bo‘sh bo‘lishi mumkin emas');
+    data.title = title;
+  }
   if (req.user.role === 'mentor') { delete data.status; delete data.programId; } // holatni super admin boshqaradi
   const before = course.status;
   await course.update(data);

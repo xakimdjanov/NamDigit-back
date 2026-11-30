@@ -15,6 +15,8 @@ const createApp = (origins = []) => {
   app.set('trust proxy', 1);
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(cors({ origin: true, credentials: true }));
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
   const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
   if (!require('fs').existsSync(UPLOAD_DIR)) require('fs').mkdirSync(UPLOAD_DIR, { recursive: true });
   app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
@@ -41,7 +43,31 @@ const createApp = (origins = []) => {
       const field = { email: 'Bu email', phone: 'Bu telefon raqam', number: 'Bu maktab raqami', slug: 'Bu slug' }[err.errors?.[0]?.path] || 'Bu yozuv';
       return res.status(409).json({ message: `${field} allaqachon mavjud` });
     }
-    if (err.name === 'SequelizeValidationError') return res.status(400).json({ message: err.errors.map((e) => e.message).join(', ') });
+    if (err.name === 'SequelizeValidationError') {
+      const messages = err.errors.map((e) => {
+        if (e.type === 'notNull Violation' || /cannot be null/i.test(e.message)) {
+          const fieldMap = {
+            title: 'Nomi (sarlavhasi)',
+            name: 'Nomi',
+            firstName: 'Ism',
+            lastName: 'Familiya',
+            email: 'Email manzili',
+            password: 'Parol',
+            role: 'Roli',
+            schoolId: 'Maktab',
+            courseId: 'Kurs',
+            programId: 'Yo‘nalish',
+            moduleId: 'Modul',
+            lessonId: 'Dars',
+            text: 'Xabar matni',
+          };
+          const label = fieldMap[e.path] || e.path;
+          return `${label} kiritilishi shart`;
+        }
+        return e.message;
+      });
+      return res.status(400).json({ message: messages.join(', ') });
+    }
     if (err.name === 'SequelizeForeignKeyConstraintError') return res.status(400).json({ message: 'Bog‘liq yozuv topilmadi yoki ishlatilmoqda' });
     if (err.name === 'SequelizeDatabaseError' && /invalid input/i.test(err.message)) return res.status(400).json({ message: 'Noto‘g‘ri qiymat' });
     if (err.name === 'MulterError') return res.status(400).json({ message: err.code === 'LIMIT_FILE_SIZE' ? 'Fayl hajmi juda katta' : err.message });

@@ -29,7 +29,18 @@ exports.threads = async (req, res) => {
     if (!threads.has(m.studentId)) threads.set(m.studentId, { student: m.student, last: m, unread: 0 });
     if (m.senderId === m.studentId && !m.isRead) threads.get(m.studentId).unread += 1;
   }
-  res.json([...threads.values()].map((t) => ({ student: t.student, unread: t.unread, lastMessage: { text: t.last.text, createdAt: t.last.createdAt, senderId: t.last.senderId } })));
+  res.json([...threads.values()].map((t) => ({
+    student: t.student,
+    unread: t.unread,
+    lastMessage: {
+      text: t.last.text || (t.last.fileKind === 'image' ? '📷 Rasm' : t.last.fileUrl ? '📎 Fayl' : ''),
+      createdAt: t.last.createdAt,
+      senderId: t.last.senderId,
+      fileUrl: t.last.fileUrl,
+      fileKind: t.last.fileKind,
+      fileName: t.last.fileName,
+    },
+  })));
 };
 
 // GET /api/chat/messages/:studentId — xodim suhbatni ochadi
@@ -51,16 +62,27 @@ exports.my = async (req, res) => {
   res.json({ messages, supports });
 };
 
-// POST /api/chat/send { text, studentId? }
+// POST /api/chat/send { text, studentId?, fileUrl?, fileKind?, fileName? }
 exports.send = async (req, res) => {
   const text = String(req.body.text || '').trim();
-  if (!text) throw httpError(400, 'Xabar bo‘sh');
+  const fileUrl = req.body.fileUrl ? String(req.body.fileUrl).trim() : null;
+  const fileKind = req.body.fileKind ? String(req.body.fileKind).trim() : (fileUrl ? 'file' : null);
+  const fileName = req.body.fileName ? String(req.body.fileName).trim() : null;
+
+  if (!text && !fileUrl) throw httpError(400, 'Xabar yoki fayl yuborilishi kerak');
   if (text.length > 4000) throw httpError(400, 'Xabar juda uzun');
 
   let student = req.user;
   if (req.user.role !== 'student') student = await findStudent(req, req.body.studentId);
 
-  const msg = await Message.create({ studentId: student.id, senderId: req.user.id, text });
+  const msg = await Message.create({
+    studentId: student.id,
+    senderId: req.user.id,
+    text: text || null,
+    fileUrl,
+    fileKind,
+    fileName,
+  });
   const full = await Message.findByPk(msg.id, { include: SENDER });
   emitMessage(full.toJSON(), student.schoolId);
   res.status(201).json(full);
