@@ -13,8 +13,8 @@ const TYPES = {
   image: { mime: /^image\/(png|jpe?g|webp|gif|svg\+xml)$/, ext: /\.(png|jpe?g|webp|gif|svg)$/i, max: 20 },
   video: { mime: /^video\/(mp4|webm|quicktime)$/, ext: /\.(mp4|webm|mov)$/i, max: 1024 },
   document: {
-    mime: /^(application\/(pdf|zip|x-zip-compressed|msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet)|vnd\.ms-powerpoint)|text\/plain)$/,
-    ext: /\.(pdf|zip|docx?|pptx?|xlsx|txt)$/i,
+    mime: /^(application\/(pdf|zip|x-zip-compressed|x-rar-compressed|msword|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.presentation|spreadsheetml\.sheet)|vnd\.ms-powerpoint)|text\/(plain|markdown|x-markdown))$/,
+    ext: /\.(pdf|zip|rar|docx?|pptx?|xlsx|txt|md)$/i,
     max: 50,
   },
 };

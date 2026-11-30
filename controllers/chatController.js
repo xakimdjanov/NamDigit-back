@@ -6,7 +6,15 @@ const { emitMessage } = require('../socket');
 const SENDER = { model: User, as: 'sender', attributes: ['id', 'fullName', 'role'] };
 
 // Xodim qaysi o'quvchilar bilan yozisha oladi
-const studentScope = (req) => ({ role: 'student', ...(req.user.role === 'coordinator' && { schoolId: req.user.schoolId }) });
+const studentScope = (req) => {
+  if (req.user.role === 'coordinator') {
+    return {
+      role: 'student',
+      ...(req.user.schoolId ? { [Op.or]: [{ schoolId: req.user.schoolId }, { schoolId: null }] } : {}),
+    };
+  }
+  return { role: 'student' };
+};
 
 const findStudent = async (req, id) => {
   const student = await User.findOne({ where: { id, ...studentScope(req) }, include: { model: School, attributes: ['id', 'number', 'name'] } });
@@ -19,7 +27,7 @@ exports.threads = async (req, res) => {
   const [messages, allStudents] = await Promise.all([
     Message.findAll({
       include: [{
-        model: User, as: 'student', attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'], where: studentScope(req),
+        model: User, as: 'student', attributes: ['id', 'firstName', 'lastName', 'grade', 'schoolId', 'avatar', 'status'], where: studentScope(req),
         include: { model: School, attributes: ['id', 'number', 'name'] },
       }],
       order: [['createdAt', 'DESC']],
@@ -27,9 +35,9 @@ exports.threads = async (req, res) => {
     }),
     User.findAll({
       where: studentScope(req),
-      attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'],
+      attributes: ['id', 'firstName', 'lastName', 'grade', 'schoolId', 'avatar', 'status'],
       include: { model: School, attributes: ['id', 'number', 'name'] },
-      order: [['fullName', 'ASC']],
+      order: [['firstName', 'ASC'], ['lastName', 'ASC']],
       limit: 200,
     }),
   ]);
@@ -44,8 +52,16 @@ exports.threads = async (req, res) => {
     }
   }
 
+  const formatStudent = (s) => {
+    const raw = typeof s.toJSON === 'function' ? s.toJSON() : s;
+    return {
+      ...raw,
+      fullName: `${raw.firstName || ''} ${raw.lastName || ''}`.trim() || 'O‘quvchi',
+    };
+  };
+
   const activeThreads = [...threadMap.values()].map((t) => ({
-    student: t.student,
+    student: formatStudent(t.student),
     unread: t.unread,
     hasHistory: true,
     lastMessage: {
@@ -61,7 +77,7 @@ exports.threads = async (req, res) => {
   const otherStudents = allStudents
     .filter((s) => !threadMap.has(s.id))
     .map((s) => ({
-      student: s,
+      student: formatStudent(s),
       unread: 0,
       hasHistory: false,
       lastMessage: null,
@@ -84,9 +100,9 @@ exports.students = async (req, res) => {
   }
   const students = await User.findAll({
     where,
-    attributes: ['id', 'fullName', 'grade', 'schoolId', 'avatar', 'status'],
+    attributes: ['id', 'firstName', 'lastName', 'grade', 'schoolId', 'avatar', 'status'],
     include: { model: School, attributes: ['id', 'number', 'name'] },
-    order: [['fullName', 'ASC']],
+    order: [['firstName', 'ASC'], ['lastName', 'ASC']],
     limit: 50,
   });
   res.json(students);

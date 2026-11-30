@@ -41,9 +41,9 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       SUPERADMIN_EMAIL: ${SUPERADMIN_EMAIL:-admin@edumind.uz}
       SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:-admin12345}
-      SITE_URL: ${SITE_URL:-http://localhost:5173}
-      ADMIN_URL: ${ADMIN_URL:-http://localhost:5174}
-      CLIENT_URLS: ${CLIENT_URLS:-http://localhost:5173,http://localhost:5174}
+      SITE_URL: ${SITE_URL:-https://edu-mind-one.vercel.app}
+      ADMIN_URL: ${ADMIN_URL:-https://edu-mind-admin.vercel.app}
+      CLIENT_URLS: ${CLIENT_URLS:-https://edu-mind-one.vercel.app,https://edu-mind-admin.vercel.app,http://localhost:5173,http://localhost:5174}
     volumes:
       - uploads_data:/app/uploads
     ports:
