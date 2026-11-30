@@ -4,6 +4,7 @@ const { httpError } = require('../utils/http');
 const access = require('../utils/access');
 const notify = require('../utils/notify');
 const audit = require('../utils/audit');
+const bot = require('../bot/bot');
 const pick = require('../utils/pick');
 
 const FIELDS = ['title', 'description', 'cover', 'level', 'durationWeeks', 'startsAt', 'status', 'requiresApproval', 'programId'];
@@ -206,6 +207,12 @@ exports.enroll = async (req, res) => {
     const coords = await User.findAll({ where: { role: 'coordinator', schoolId: req.user.schoolId, status: 'active' }, attributes: ['id'] });
     await notify([...coords.map((c) => c.id), ...course.mentors.map((m) => m.id)], {
       type: 'enrollment', title: 'Kursga yangi ariza', body: `${req.user.fullName} — ${course.title}`, link: '/enrollments', telegram: false,
+    });
+    bot.notifyModeration({
+      title: 'Kursga yangi ariza (Moderatsiya)',
+      user: req.user,
+      phone: req.user.phone,
+      extraText: `Kurs: "${course.title}"`,
     });
   } else {
     await notify(req.user.id, { type: 'enrollment', title: 'Kursga qabul qilindingiz', body: course.title, link: `/cabinet/courses/${course.id}` });

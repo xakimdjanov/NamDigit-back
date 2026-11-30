@@ -138,6 +138,15 @@ exports.register = async (req, res) => {
   data.schoolId = school.id;
 
   const user = existing ? await existing.update(data) : await User.create(data);
+
+  if (role === 'coordinator' || data.status === 'pending') {
+    bot.notifyModeration({
+      title: role === 'coordinator' ? 'Yangi koordinator arizasi (Web orqali)' : 'Yangi o‘quvchi arizasi (Web orqali)',
+      user: { ...user.toJSON(), fullName: `${firstName} ${lastName}`, School: school },
+      phone,
+    });
+  }
+
   res.status(201).json(await verifyPayload(user));
 };
 

@@ -3,6 +3,7 @@ const { Project, User, School, Program } = require('../models');
 const { httpError } = require('../utils/http');
 const notify = require('../utils/notify');
 const audit = require('../utils/audit');
+const bot = require('../bot/bot');
 const pick = require('../utils/pick');
 
 const FIELDS = ['title', 'summary', 'description', 'authors', 'technologies', 'githubUrl', 'demoUrl', 'images', 'programId'];
@@ -64,6 +65,12 @@ exports.submit = async (req, res) => {
   await p.update({ status: 'pending', rejectReason: null });
   const admins = await User.findAll({ where: { role: 'superadmin' }, attributes: ['id'] });
   await notify(admins.map((a) => a.id), { type: 'project', title: 'Yangi loyiha tasdiqlashni kutmoqda', body: p.title, link: '/projects', telegram: false });
+  bot.notifyModeration({
+    title: 'Yangi loyiha moderatsiyada',
+    user: req.user,
+    phone: req.user.phone,
+    extraText: `Loyiha: "${p.title}"`,
+  });
   res.json(p);
 };
 
