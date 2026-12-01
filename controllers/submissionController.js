@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Submission, Assignment, Course, User, School } = require('../models');
+const { Submission, Assignment, Course, Lesson, User, School } = require('../models');
 const { httpError } = require('../utils/http');
 const { pageParams, pageResult } = require('../utils/paginate');
 const access = require('../utils/access');
@@ -8,6 +8,13 @@ const audit = require('../utils/audit');
 
 const REVIEWER = { model: User, as: 'reviewer', attributes: ['id', 'fullName'] };
 const STATUS_TEXT = { under_review: 'tekshirilmoqda', revision_required: 'qayta ishlashga qaytarildi', accepted: 'qabul qilindi' };
+
+const assertCanAccess = async (u, sub) => {
+  const allowed = u.role === 'superadmin'
+    || (u.role === 'coordinator' && sub.User?.schoolId === u.schoolId)
+    || (u.role === 'mentor' && (await access.canManageCourse(u, sub.Assignment?.courseId)));
+  if (!allowed) throw httpError(403, 'Ruxsat yo‘q');
+};
 
 // GET /submissions/my
 exports.my = async (req, res) =>
@@ -43,15 +50,36 @@ exports.list = async (req, res) => {
   res.json(pageResult(result, p));
 };
 
+// GET /submissions/:id — topshiriq va yuborilgan javobning to'liq tafsilotlari
+exports.getOne = async (req, res) => {
+  const sub = await Submission.findByPk(req.params.id, {
+    include: [
+      {
+        model: User,
+        attributes: ['id', 'fullName', 'firstName', 'lastName', 'email', 'phone', 'grade', 'level', 'schoolId'],
+        include: { model: School, attributes: ['id', 'number', 'name', 'address'] },
+      },
+      {
+        model: Assignment,
+        include: [
+          { model: Course, attributes: ['id', 'title'] },
+          { model: Lesson, attributes: ['id', 'title'] },
+        ],
+      },
+      { model: User, as: 'reviewer', attributes: ['id', 'fullName', 'role'] },
+    ],
+  });
+  if (!sub) throw httpError(404, 'Javob topilmadi');
+  await assertCanAccess(req.user, sub);
+  res.json(sub);
+};
+
 // PUT /submissions/:id/review { action: start|revision|accept, score, feedback }
 exports.review = async (req, res) => {
   const sub = await Submission.findByPk(req.params.id, { include: [User, Assignment] });
   if (!sub) throw httpError(404, 'Javob topilmadi');
   const u = req.user;
-  const allowed = u.role === 'superadmin'
-    || (u.role === 'coordinator' && sub.User.schoolId === u.schoolId)
-    || (u.role === 'mentor' && (await access.canManageCourse(u, sub.Assignment.courseId)));
-  if (!allowed) throw httpError(403, 'Ruxsat yo‘q');
+  await assertCanAccess(u, sub);
 
   const { action } = req.body;
   const feedback = String(req.body.feedback || '').trim() || null;
@@ -84,11 +112,7 @@ exports.remove = async (req, res) => {
     include: [{ model: User, attributes: ['id', 'schoolId'] }, { model: Assignment, attributes: ['id', 'courseId'] }],
   });
   if (!sub) throw httpError(404, 'Javob topilmadi');
-  const u = req.user;
-  const allowed = u.role === 'superadmin'
-    || (u.role === 'coordinator' && sub.User?.schoolId === u.schoolId)
-    || (u.role === 'mentor' && (await access.canManageCourse(u, sub.Assignment?.courseId)));
-  if (!allowed) throw httpError(403, 'Ruxsat yo‘q');
+  await assertCanAccess(req.user, sub);
   await sub.destroy();
   audit(req, 'delete', 'Submission', sub.id);
   res.json({ message: 'O‘chirildi' });
